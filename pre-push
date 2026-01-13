@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# Met à jour le repo B (remote 'other') AVANT de pousser A.
+# Si ça échoue, on n’empêche pas le push de A.
+
+set -e
+
+echo "[pre-push] export local…"
+python3 Scripts/export_all.py
+
+echo "[pre-push] commit/push vers repo B…"
+OTHER_URL="$(git remote get-url other 2>/dev/null || true)"
+if [ -z "$OTHER_URL" ]; then
+  echo "[pre-push] remote 'other' introuvable. Skipping."
+  exit 0
+fi
+
+cd out
+# (ré)initialiser un petit repo jetable
+git init -q
+git checkout -B main
+git config user.name "convert-bot"
+git config user.email "convert-bot@local"
+git add -A
+
+# commit seulement s'il y a des changements
+if ! git diff --cached --quiet; then
+  git commit -m "sync: local export"
+fi
+
+# config remote et push forcé (miroir d'export)
+if ! git remote | grep -q '^dest$'; then
+  git remote add dest "$OTHER_URL"
+fi
+
+git push -f dest main || echo "[pre-push] WARNING: push vers 'other' a échoué (on n'annule pas ton push)."
+
+# revenir à la racine du repo A
+cd ..
+exit 0
